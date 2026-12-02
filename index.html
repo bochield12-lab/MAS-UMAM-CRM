@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CRM Personal Sales Honda</title>
+  <style>
+    :root{--bg:#f1f3f5;--card:#fff;--ink:#14171a;--mut:#5b6773;--red:#d10f1c;--line:#dde1e5;--ok:#1b7f4b}
+    @media(prefers-color-scheme:dark){:root{--bg:#101316;--card:#1a1e22;--ink:#eceff1;--mut:#9aa5b0;--line:#2b3238;--red:#ff4553;--ok:#4cc88a}}
+    *{box-sizing:border-box}
+    body{margin:0;font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:80px}
+    header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--red);color:#fff}
+    header button{background:none;border:0;color:#fff;font-size:22px}
+    nav{position:fixed;inset:48px 20% 0 0;z-index:6;background:var(--card);border-right:1px solid var(--line);overflow:auto;transform:translateX(-105%);transition:transform .2s;max-width:280px}
+    nav.open{transform:none}
+    nav a{display:block;padding:12px 18px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+    nav a.on{border-left:4px solid var(--red);font-weight:600}
+    main{padding:14px;max-width:820px;margin:auto}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+    .ct{font-weight:650;margin-bottom:4px}
+    .card small,.mut{color:var(--mut)}
+    .card small{display:inline-block;min-width:92px}
+    .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    button,.btn{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}
+    .pri{background:var(--red);color:#fff;border-color:var(--red)}
+    .wa{background:#1f9d55;color:#fff;border-color:#1f9d55}
+    .del{color:var(--red)}
+    #fab{position:fixed;right:16px;bottom:18px;width:56px;height:56px;border-radius:50%;background:var(--red);color:#fff;font-size:26px;border:0;box-shadow:0 3px 10px #0004}
+    .ov{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+    .ov[hidden]{display:none}
+    .box{background:var(--card);padding:18px;border-radius:12px 12px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto}
+    label{display:block;margin:10px 0;color:var(--mut);font-size:13px}
+    input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+    textarea{min-height:70px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .kpi{cursor:pointer}
+    .kpi b{font-size:28px;display:block;color:var(--red)}
+    .tag{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);font-size:12px;border:1px solid var(--line)}
+    .late{color:var(--red);font-weight:600}
+    .err{color:var(--red)}
+    input[type=search]{margin-bottom:10px}
+    table{width:100%;border-collapse:collapse}
+    td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+    #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:30}
+    #toast.on{opacity:1}
+    :focus-visible{outline:2px solid var(--red);outline-offset:2px}
+  </style>
+</head>
+<body>
+  <header><button id="mb" aria-label="Menu">☰</button><b id="ttl">Dashboard</b></header>
+  <nav id="nav"></nav>
+  <main id="main"></main>
+  <button id="fab" hidden>＋</button>
+  <div id="modal" class="ov" hidden><div class="box wide" id="mbox"></div></div>
+  <div id="toast"></div>
+
+  <script>
+    window.CFG = {
+      API: "https://script.google.com/macros/s/AKfycbxcCX-rtw2CCr4gGYaVmRTThCwM97ybWngohKUK3DuOsersIwtqUDMKXmEHkrhDbwdtKw/exec"
+    };
+  </script>
+  <script>
+    'use strict';
+    const CFG = window.CFG || {}, $ = (s, e = document) => e.querySelector(s);
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const today = () => new Date().toISOString().slice(0, 10);
+    const addD = (d, n) => { const x = new Date(d || today()); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+    const rp = n => 'Rp ' + (+n || 0).toLocaleString('id-ID');
+    const waUrl = (p, t = '') => { p = String(p || '').replace(/\D/g, ''); if (p[0] == '0') p = '62' + p.slice(1); return `https://wa.me/${p}?text=${encodeURIComponent(t)}`; };
+    const YN = 'o:BELUM,SUDAH';
+
+    const S = {
+      KONTAK: { id: 'contact_id', t: 'Kontak & Prospek', c: ['nama', 'nomor_hp', 'status_kontak', 'sumber_kontak', 'tanggal_masuk'], f: [['nomor_hp', 'Nomor HP / WhatsApp', 'tel', 1], ['nama', 'Nama / panggilan'], ['alamat', 'Alamat'], ['sumber_kontak', 'Sumber kontak', 'm:Sumber'], ['status_kontak', 'Status', 'o:PROSPEK,DEAL,LOST,DO_NOT_CONTACT'], ['catatan_umum', 'Catatan', 'area'], ['tanggal_masuk', 'Tanggal masuk', 'date']] },
+      RIWAYAT_KOMUNIKASI: { id: 'interaction_id', t: 'Riwayat komunikasi', c: ['contact_id', 'tanggal', 'jenis_interaksi', 'unit_dibahas', 'catatan', 'hasil'], f: [['contact_id', 'Kontak', 'r:KONTAK', 1], ['tanggal', 'Tanggal', 'date'], ['jenis_interaksi', 'Jenis', 'o:Tanya,Penawaran,Follow-up,Promosi'], ['unit_dibahas', 'Unit dibahas'], ['catatan', 'Catatan', 'area'], ['hasil', 'Hasil'], ['jadwal_berikutnya', 'Jadwal berikutnya', 'date']] },
+      PENAWARAN: { id: 'offer_id', t: 'Penawaran', c: ['contact_id', 'unit_id', 'jenis_pembelian', 'otr', 'dp_bayar', 'angsuran', 'status_penawaran'], f: [['contact_id', 'Kontak', 'r:KONTAK', 1], ['tanggal_penawaran', 'Tanggal', 'date'], ['unit_id', 'Unit', 'r:MASTER_MOTOR'], ['jenis_pembelian', 'Jenis pembelian', 'o:CASH,KREDIT'], ['leasing_id', 'Leasing (jika kredit)', 'r:MASTER_LEASING'], ['otr', 'Harga OTR', 'rp'], ['diskon_subsidi', 'Diskon / subsidi', 'rp'], ['setara', 'Setara', 'rp'], ['dp_bayar', 'DP dibayar', 'rp'], ['angsuran', 'Angsuran / bulan', 'rp'], ['tenor', 'Tenor (bulan)', 'num'], ['catatan', 'Catatan', 'area'], ['status_penawaran', 'Status', 'o:DRAFT,DIBERIKAN,DITERIMA,DITOLAK']] },
+      FOLLOW_UP: { id: 'followup_id', t: 'Follow-up', c: ['contact_id', 'tanggal_followup', 'alasan', 'status'], f: [['contact_id', 'Kontak', 'r:KONTAK', 1], ['tanggal_followup', 'Tanggal follow-up', 'date', 1], ['alasan', 'Alasan'], ['pesan_template', 'Pesan', 'area'], ['status', 'Status', 'o:TERJADWAL,SELESAI,BATAL'], ['tanggal_selesai', 'Tanggal selesai', 'date'], ['hasil_followup', 'Hasil', 'area'], ['tanggal_dibuat', 'Dibuat', 'date']] },
+      BROADCAST: { id: 'broadcast_id', t: 'Broadcast', c: ['tanggal', 'filter_penerima', 'status', 'pesan'], f: [['nama_kampanye', 'Nama kampanye', 'text', 1], ['tanggal', 'Tanggal', 'date'], ['pesan', 'Pesan (pakai {nama})', 'area', 1], ['filter_penerima', 'Penerima', 'o:SEMUA,PROSPEK,DEAL'], ['status', 'Status', 'o:DRAFT,BERJALAN,SELESAI']] },
+      BROADCAST_LOG: { id: 'log_id', t: 'Log broadcast', c: [], f: [] },
+      PENJUALAN: { id: 'transaction_id', t: 'Data deal', c: ['contact_id', 'unit_id', 'warna', 'tanggal_pembelian', 'otr', 'status_transaksi'], f: [['contact_id', 'Pelanggan', 'r:KONTAK', 1], ['offer_id', 'Berdasarkan penawaran', 'r:PENAWARAN'], ['tanggal_pembelian', 'Tanggal pembelian', 'date', 1], ['unit_id', 'Unit', 'r:MASTER_MOTOR'], ['warna', 'Warna'], ['jenis_pembelian', 'Jenis pembelian', 'o:CASH,KREDIT'], ['leasing_id', 'Leasing', 'r:MASTER_LEASING'], ['otr', 'Harga OTR', 'rp'], ['diskon_subsidi', 'Diskon / subsidi', 'rp'], ['setara', 'Setara', 'rp'], ['dp_bayar', 'DP', 'rp'], ['angsuran', 'Angsuran', 'rp'], ['tenor', 'Tenor', 'num'], ['status_transaksi', 'Status', 'o:PROSES,SELESAI']] },
+      DOKUMEN: { id: 'document_id', t: 'Dokumen pelanggan', c: ['contact_id', 'jenis_dokumen', 'tanggal_upload', 'catatan'], f: [['contact_id', 'Pelanggan', 'r:KONTAK', 1], ['transaction_id', 'Transaksi', 'r:PENJUALAN'], ['jenis_dokumen', 'Jenis', 'o:KTP,KK,Lainnya'], ['drive_file_id', 'File', 'file'], ['tanggal_upload', 'Tanggal', 'date'], ['catatan', 'Catatan']] },
+      STNK_TRACKER: { id: 'stnk_id', t: 'Pemantauan STNK', c: ['contact_id', 'tanggal_pembelian', 'tanggal_reminder', 'status_stnk', 'dealer_wa_status', 'customer_received'], f: [['contact_id', 'Pelanggan', 'r:KONTAK', 1], ['transaction_id', 'Transaksi', 'r:PENJUALAN'], ['tanggal_pembelian', 'Tanggal pembelian', 'date'], ['tanggal_reminder', 'Pengingat', 'date'], ['status_stnk', 'Status STNK', 'o:MENUNGGU,SELESAI'], ['tanggal_selesai', 'Tanggal selesai', 'date'], ['dealer_wa_status', 'Dealer sudah WA?', YN], ['tanggal_wa_dealer', 'Tanggal WA dealer', 'date'], ['customer_received', 'Diterima pelanggan?', YN], ['tanggal_diterima', 'Tanggal diterima', 'date'], ['catatan', 'Catatan', 'area']] },
+      AFTER_SALES: { id: 'aftersales_id', t: 'After sales', c: ['contact_id', 'jenis_agenda', 'tanggal_agenda', 'status'], f: [['contact_id', 'Pelanggan', 'r:KONTAK', 1], ['transaction_id', 'Transaksi', 'r:PENJUALAN'], ['jenis_agenda', 'Agenda', 'o:Terima kasih,Cek kendaraan,Servis,Testimoni'], ['tanggal_agenda', 'Tanggal', 'date'], ['status', 'Status', 'o:TERJADWAL,SELESAI'], ['catatan', 'Hasil komunikasi', 'area']] },
+      MASTER_MOTOR: { id: 'unit_id', t: 'Master motor', c: ['merek', 'model', 'tipe', 'varian', 'status'], f: [['merek', 'Merek'], ['model', 'Model', 'text', 1], ['tipe', 'Tipe'], ['varian', 'Varian'], ['status', 'Status', 'o:AKTIF,NONAKTIF']] },
+      MASTER_LEASING: { id: 'leasing_id', t: 'Master leasing', c: ['nama', 'referensi'], f: [['nama', 'Nama leasing', 'text', 1], ['referensi', 'Referensi', 'area']] },
+      MASTER_REFERENSI: { id: 'ref_id', t: 'Master referensi', c: ['kategori', 'nilai'], f: [['kategori', 'Kategori (mis. Sumber)', 'text', 1], ['nilai', 'Nilai', 'text', 1]] },
+      SETTINGS: { id: 'key', t: 'Pengaturan', c: ['key', 'value'], f: [['key', 'Kunci', 'text', 1], ['value', 'Nilai', 'area']] },
+      LOG_AKTIVITAS: { id: 'log_id', t: 'Log aktivitas', c: ['waktu', 'aksi', 'sheet', 'id'], f: [] }
+    };
+
+    const ID = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.id]));
+    const find = (s, id) => (DB[s] || []).find(r => r[ID[s]] == id);
+    const LB = {
+      KONTAK: r => (r.nama || 'Tanpa nama') + ' · ' + r.nomor_hp,
+      MASTER_MOTOR: r => (r.model || '') + ' ' + (r.varian || ''),
+      MASTER_LEASING: r => r.nama,
+      PENAWARAN: r => lbl('KONTAK', r.contact_id) + ' / ' + lbl('MASTER_MOTOR', r.unit_id) + ' / ' + (r.jenis_pembelian || ''),
+      PENJUALAN: r => lbl('KONTAK', r.contact_id) + ' / ' + lbl('MASTER_MOTOR', r.unit_id),
+      BROADCAST: r => r.nama_kampanye
+    };
+    const lbl = (s, id) => { const r = find(s, id); return r ? (LB[s] ? LB[s](r) : id) : (id ? '(terhapus)' : '-'); };
+    let DB = {};
+
+    async function api(action, d = {}) {
+      if (!CFG.API) {
+        const k = 'crm_demo', s = JSON.parse(localStorage[k] || '{}'), t = d.sheet;
+        Object.keys(S).forEach(n => s[n] = s[n] || []);
+        const sv = () => localStorage[k] = JSON.stringify(s);
+        if (action == 'ping') return 1;
+        if (action == 'all') return s;
+        if (action == 'save') {
+          const r = d.row, i = ID[t];
+          if (!r[i]) { r[i] = t.slice(0, 3) + Date.now().toString(36) + Math.random().toString(36).slice(2, 4); s[t].push(r); }
+          else { const x = s[t].findIndex(o => o[i] == r[i]); x < 0 ? s[t].push(r) : s[t][x] = { ...s[t][x], ...r }; }
+          sv(); return r;
+        }
+        if (action == 'del') { s[t] = s[t].filter(o => o[ID[t]] != d.id); sv(); return 1; }
+        if (action == 'upload') throw new Error('Upload Drive hanya tersedia setelah Apps Script terhubung');
+      }
+      const r = await fetch(CFG.API, { method: 'POST', body: JSON.stringify({ action, ...d }) });
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      return j.data;
+    }
+
+    const save = async (sheet, row) => {
+      const r = await api('save', { sheet, row });
+      const a = DB[sheet] = DB[sheet] || [], i = a.findIndex(o => o[ID[sheet]] == r[ID[sheet]]);
+      i < 0 ? a.push(r) : a[i] = r;
+      return r;
+    };
+
+    const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2200); };
+    const fmt = (sh, k, v) => {
+      const f = S[sh].f.find(x => x[0] == k), t = f ? f[2] : 'text';
+      if (t.startsWith('r:')) return esc(lbl(t.slice(2), v));
+      if (t == 'rp') return v ? rp(v) : '-';
+      if (k.startsWith('status') || k == 'jenis_pembelian') return `<span class="tag">${esc(v) || '-'}</span>`;
+      return esc(v) || '-';
+    };
+    const labOf = (sh, k) => (S[sh].f.find(x => x[0] == k) || [k, k.replace(/_/g, ' ')])[1];
+
+    function field([k, l, t, req], v) {
+      const r = req ? 'required' : '';
+      let x;
+      if (t == 'area') x = `<textarea name="${k}" ${r}>${esc(v)}</textarea>`;
+      else if (t.startsWith('o:')) x = `<select name="${k}">${t.slice(2).split(',').map(o => `<option ${o == v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+      else if (t.startsWith('r:')) { const s = t.slice(2); x = `<select name="${k}" ${r}><option value="">—</option>${(DB[s] || []).map(o => `<option value="${esc(o[ID[s]])}" ${o[ID[s]] == v ? 'selected' : ''}>${esc(lbl(s, o[ID[s]]))}</option>`).join('')}</select>`; }
+      else if (t.startsWith('m:')) x = `<input name="${k}" list="dl_${k}" value="${esc(v)}"><datalist id="dl_${k}">${(DB.MASTER_REFERENSI || []).filter(o => o.kategori == t.slice(2)).map(o => `<option>${esc(o.nilai)}</option>`).join('')}</datalist>`;
+      else if (t == 'file') x = `<input type="file" name="${k}__file"><input name="${k}" value="${esc(v)}" placeholder="ID file Drive (otomatis)">`;
+      else x = `<input name="${k}" type="${t == 'rp' || t == 'num' ? 'number' : t}" value="${esc(v)}" ${r}>`;
+      return `<label>${l}${x}</label>`;
+    }
+
+    function form(sh, row = {}, after) {
+      const d = S[sh], isNew = !row[d.id];
+      if (isNew) d.f.forEach(f => { if (f[2] == 'date' && !row[f[0]] && /tanggal_(masuk|penawaran|pembelian|upload)$|^tanggal$|tanggal_dibuat/.test(f[0])) row[f[0]] = today(); });
+      $('#mbox').innerHTML = `<h3>${isNew ? 'Tambah' : 'Ubah'} ${d.t.toLowerCase()}</h3><form>${d.f.map(f => field(f, row[f[0]] ?? '')).join('')}<div class="acts"><button class="pri">Simpan</button><button type="button" data-a="close">Batal</button></div><p class="err" id="ferr"></p></form>`;
+      $('#modal').hidden = false;
+      $('#mbox form').onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target), o = { ...row };
+        try {
+          for (const [k, v] of fd.entries()) { if (k.endsWith('__file')) continue; o[k] = v; }
+          for (const f of d.f.filter(f => f[2] == 'file')) {
+            const file = fd.get(f[0] + '__file');
+            if (file && file.size) {
+              const b64 = await new Promise(r => { const x = new FileReader; x.onload = () => r(x.result.split(',')[1]); x.readAsDataURL(file); });
+              o[f[0]] = (await api('upload', { name: file.name, mime: file.type, b64 })).id;
+            }
+          }
+          if (d.f.some(f => f[0] == 'tanggal_update')) o.tanggal_update = today();
+          const saved = await save(sh, o);
+          await hooks(sh, saved, isNew);
+          $('#modal').hidden = true;
+          toast('Tersimpan');
+          (after || route)();
+        } catch (er) { $('#ferr').textContent = er.message; }
+      };
+    }
+
+    async function hooks(sh, r, isNew) {
+      if (sh == 'KONTAK' && r.nomor_hp) { const dup = DB.KONTAK.filter(k => k.nomor_hp == r.nomor_hp && k.contact_id != r.contact_id); if (dup.length) toast('Perhatian: nomor ini sudah terdaftar'); }
+      if (sh == 'PENAWARAN' && isNew) { for (const n of [1, 3, 7, 14, 30]) await save('FOLLOW_UP', { contact_id: r.contact_id, tanggal_dibuat: today(), tanggal_followup: addD(r.tanggal_penawaran, n), alasan: `Follow-up H+${n} penawaran`, status: 'TERJADWAL', pesan_template: tpl(r.contact_id, r.unit_id) }); toast('5 jadwal follow-up dibuat'); }
+      if (sh == 'PENJUALAN' && isNew) {
+        const c = find('KONTAK', r.contact_id); if (c) await save('KONTAK', { ...c, status_kontak: 'DEAL', tanggal_update: today() });
+        if (r.offer_id) { const o = find('PENAWARAN', r.offer_id); if (o) await save('PENAWARAN', { ...o, status_penawaran: 'DITERIMA' }); }
+        for (const f of DB.FOLLOW_UP.filter(f => f.contact_id == r.contact_id && f.status == 'TERJADWAL')) await save('FOLLOW_UP', { ...f, status: 'BATAL' });
+        await save('STNK_TRACKER', { transaction_id: r.transaction_id, contact_id: r.contact_id, tanggal_pembelian: r.tanggal_pembelian, tanggal_reminder: addD(r.tanggal_pembelian, 10), status_stnk: 'MENUNGGU', dealer_wa_status: 'BELUM', customer_received: 'BELUM' });
+        for (const [j, n] of [['Terima kasih', 1], ['Cek kendaraan', 14]]) await save('AFTER_SALES', { contact_id: r.contact_id, transaction_id: r.transaction_id, jenis_agenda: j, tanggal_agenda: addD(r.tanggal_pembelian, n), status: 'TERJADWAL' });
+        toast('Deal dibuat: STNK & after sales disiapkan');
+      }
+    }
+
+    const setting = (k, def) => ((DB.SETTINGS || []).find(s => s.key == k) || {}).value || def;
+    function tpl(cid, uid, t) { const c = find('KONTAK', cid) || {}; return (t || setting('tpl_followup', 'Halo {nama}, saya ingin menanyakan kabar rencana pembelian {unit}. Apakah ada yang bisa saya bantu?')).replace('{nama}', c.nama || 'Bapak/Ibu').replace('{unit}', uid ? lbl('MASTER_MOTOR', uid) : 'motor Honda'); }
+
+    const MENU = [['dash', 'Dashboard'], ['KONTAK', 'Kontak & Prospek'], ['PENAWARAN', 'Penawaran'], ['FOLLOW_UP', 'Follow-up'], ['BROADCAST', 'Broadcast'], ['PENJUALAN', 'Data deal'], ['STNK_TRACKER', 'Pemantauan STNK'], ['AFTER_SALES', 'After sales'], ['toolkit', 'Sales toolkit'], ['laporan', 'Laporan'], ['RIWAYAT_KOMUNIKASI', 'Riwayat komunikasi'], ['DOKUMEN', 'Dokumen'], ['pengaturan', 'Pengaturan']];
+    const acts = (sh, r) => {
+      const i = r[ID[sh]], b = (a, l, c = '') => `<button class="${c}" data-a="${a}" data-s="${sh}" data-i="${esc(i)}">${l}</button>`;
+      let x = '';
+      const k = find('KONTAK', r.contact_id || i);
+      if (sh == 'KONTAK' && r.status_kontak != 'DO_NOT_CONTACT') x += `<a class="btn wa" target="_blank" rel="noopener" href="${waUrl(r.nomor_hp)}">WhatsApp</a>` + b('offer', 'Penawaran') + b('log', 'Catat chat') + (r.status_kontak != 'DEAL' ? b('deal', 'Jadikan deal', 'pri') : '');
+      if (sh == 'FOLLOW_UP' && r.status == 'TERJADWAL' && k && k.status_kontak != 'DO_NOT_CONTACT') x += `<a class="btn wa" target="_blank" rel="noopener" href="${waUrl(k.nomor_hp, r.pesan_template)}">Kirim WhatsApp</a>` + b('done', 'Selesai', 'pri');
+      if (sh == 'AFTER_SALES' && r.status == 'TERJADWAL' && k) x += `<a class="btn wa" target="_blank" rel="noopener" href="${waUrl(k.nomor_hp)}">WhatsApp</a>` + b('done', 'Selesai', 'pri');
+      if (sh == 'STNK_TRACKER' && r.customer_received != 'SUDAH') x += b('stnkok', 'STNK diterima', 'pri');
+      if (sh == 'BROADCAST') x += b('send', 'Pilih penerima', 'pri');
+      return x + b('edit', 'Ubah') + b('del', 'Hapus', 'del');
+    };
+
+    function list(sh, filter) {
+      const d = S[sh]; let rows = [...(DB[sh] || [])]; if (filter) rows = rows.filter(filter);
+      if (sh == 'FOLLOW_UP') rows.sort((a, b) => (a.status == 'TERJADWAL' ? 0 : 1) - (b.status == 'TERJADWAL' ? 0 : 1) || a.tanggal_followup.localeCompare(b.tanggal_followup));
+      else if (sh == 'STNK_TRACKER') rows.sort((a, b) => (a.customer_received == 'SUDAH') - (b.customer_received == 'SUDAH') || a.tanggal_reminder.localeCompare(b.tanggal_reminder));
+      else rows.reverse();
+      $('#main').innerHTML = `<input type="search" id="q" placeholder="Cari…">` + (rows.length ? '' : `<p class="mut">Belum ada data. Tekan ＋ untuk menambah.</p>`) + rows.map(r => {
+        const late = (r.tanggal_followup || r.tanggal_agenda || r.tanggal_reminder) <= today() && (r.status == 'TERJADWAL' || r.status_stnk == 'MENUNGGU');
+        const [h, ...rest] = d.c;
+        return `<div class="card" data-t="${esc(Object.values(r).join(' ') + ' ' + lbl('KONTAK', r.contact_id)).toLowerCase()}"><div class="ct">${h == 'contact_id' ? esc(lbl('KONTAK', r[h])) : fmt(sh, h, r[h])}${late ? ' <span class="late">jatuh tempo</span>' : ''}</div>${rest.map(k => `<div><small>${labOf(sh, k)}</small> ${fmt(sh, k, r[k])}</div>`).join('')}<div class="acts">${acts(sh, r)}</div></div>`;
+      }).join('');
+      $('#q').oninput = e => document.querySelectorAll('.card').forEach(c => c.hidden = !c.dataset.t.includes(e.target.value.toLowerCase()));
+    }
+
+    function dash() {
+      const t = today(), n = (s, f) => (DB[s] || []).filter(f).length, ym = t.slice(0, 7);
+      const K = [['Prospek aktif', 'KONTAK', n('KONTAK', k => k.status_kontak == 'PROSPEK')], ['Follow-up hari ini / terlambat', 'FOLLOW_UP', n('FOLLOW_UP', f => f.status == 'TERJADWAL' && f.tanggal_followup <= t)], ['STNK perlu dicek', 'STNK_TRACKER', n('STNK_TRACKER', s => s.status_stnk == 'MENUNGGU' && s.tanggal_reminder <= t)], ['After sales jatuh tempo', 'AFTER_SALES', n('AFTER_SALES', a => a.status == 'TERJADWAL' && a.tanggal_agenda <= t)], ['Deal bulan ini', 'PENJUALAN', n('PENJUALAN', p => (p.tanggal_pembelian || '').startsWith(ym))], ['Total kontak', 'KONTAK', (DB.KONTAK || []).length]];
+      $('#main').innerHTML = `<div class="grid">${K.map(k => `<div class="card kpi" data-go="${k[1]}"><b>${k[2]}</b>${k[0]}</div>`).join('')}</div><button class="pri" data-a="newk">＋ Kontak baru</button>`;
+    }
+
+    function toolkit() {
+      $('#main').innerHTML = `<div class="card"><div class="ct">Simulasi angsuran (perkiraan bunga flat)</div><label>Harga OTR<input id="t1" type="number"></label><label>DP<input id="t2" type="number"></label><label>Tenor (bulan)<input id="t3" type="number" value="24"></label><label>Bunga flat per tahun (%)<input id="t4" type="number" step="0.1" value="9"></label><h3 id="tr">-</h3><p class="mut">Hanya estimasi untuk percakapan awal. Angka resmi mengikuti perhitungan leasing.</p></div>`;
+      const c = () => { const o = +$('#t1').value, d = +$('#t2').value, n = +$('#t3').value || 1, b = +$('#t4').value; $('#tr').textContent = o ? rp(Math.round(((o - d) * (1 + b / 100 * n / 12)) / n)) + ' / bulan' : '-'; };
+      document.querySelectorAll('#main input').forEach(i => i.oninput = c);
+    }
+
+    function laporan() {
+      const m = []; for (let i = 5; i >= 0; i--) { const d = new Date(); d.setMonth(d.getMonth() - i); m.push(d.toISOString().slice(0, 7)); }
+      const c = (s, k, x) => (DB[s] || []).filter(r => (r[k] || '').startsWith(x)).length;
+      $('#main').innerHTML = `<div class="card"><table><tr><th>Bulan</th><th>Kontak</th><th>Penawaran</th><th>Deal</th></tr>${m.map(x => `<tr><td>${x}</td><td>${c('KONTAK', 'tanggal_masuk', x)}</td><td>${c('PENAWARAN', 'tanggal_penawaran', x)}</td><td>${c('PENJUALAN', 'tanggal_pembelian', x)}</td></tr>`).join('')}</table></div>`;
+    }
+
+    function pengaturan() {
+      $('#main').innerHTML = `<div class="card"><div class="ct">Master data</div><div class="acts">${['MASTER_MOTOR', 'MASTER_LEASING', 'MASTER_REFERENSI', 'SETTINGS', 'LOG_AKTIVITAS'].map(s => `<button data-go="${s}">${S[s].t}</button>`).join('')}</div></div><div class="card"><div class="ct">Cadangan</div><button data-a="backup">Unduh cadangan JSON</button><p class="mut">Template follow-up: buat pengaturan dengan kunci <b>tpl_followup</b>, pakai {nama} dan {unit}.</p></div>`;
+    }
+
+    function bcView(id) {
+      const b = find('BROADCAST', id), L = DB.BROADCAST_LOG.filter(l => l.broadcast_id == id);
+      const rc = DB.KONTAK.filter(k => k.status_kontak != 'DO_NOT_CONTACT' && k.status_kontak != 'LOST' && (b.filter_penerima == 'SEMUA' || k.status_kontak == b.filter_penerima));
+      $('#main').innerHTML = `<h3>${esc(b.nama_kampanye)}</h3><p class="mut">${rc.length} penerima. Tombol membuka WhatsApp; Anda mengirim satu per satu.</p>` + rc.map(k => {
+        const done = L.some(l => l.contact_id == k.contact_id);
+        return `<div class="card"><div class="ct">${esc(lbl('KONTAK', k.contact_id))} ${done ? '<span class="tag">sudah dibuka</span>' : ''}</div><a class="btn wa" target="_blank" rel="noopener" data-a="bclog" data-b="${id}" data-i="${k.contact_id}" href="${waUrl(k.nomor_hp, b.pesan.replace('{nama}', k.nama || 'Bapak/Ibu'))}">Buka WhatsApp</a></div>`;
+      }).join('') + `<button data-go="BROADCAST">Kembali</button>`;
+    }
+
+    let cur = 'dash';
+    function route() {
+      cur = location.hash.slice(1) || 'dash';
+      const m = MENU.find(x => x[0] == cur) || [cur, (S[cur] || {}).t];
+      $('#ttl').textContent = m[1] || '';
+      $('#nav').innerHTML = MENU.map(x => `<a href="#${x[0]}" class="${x[0] == cur ? 'on' : ''}">${x[1]}</a>`).join('');
+      $('#nav').classList.remove('open');
+      $('#fab').hidden = !(S[cur] && S[cur].f.length && cur != 'PENJUALAN' || cur == 'PENJUALAN');
+      if (cur.startsWith('bc:')) return bcView(cur.slice(3));
+      ({ dash, toolkit, laporan, pengaturan }[cur] || (() => list(cur)))();
+    }
+
+    document.addEventListener('click', async e => {
+      const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go; return; }
+      const el = e.target.closest('[data-a]'); if (!el) return;
+      const a = el.dataset.a, sh = el.dataset.s, i = el.dataset.i, r = sh ? find(sh, i) : null;
+      try {
+        if (a == 'close') $('#modal').hidden = true;
+        else if (a == 'newk') form('KONTAK');
+        else if (a == 'edit') form(sh, { ...r });
+        else if (a == 'del') { if (confirm('Hapus data ini? Tindakan tidak dapat dibatalkan.')) { await api('del', { sheet: sh, id: i }); DB[sh] = DB[sh].filter(o => o[ID[sh]] != i); toast('Dihapus'); route(); } }
+        else if (a == 'offer') form('PENAWARAN', { contact_id: i, jenis_pembelian: 'KREDIT', status_penawaran: 'DIBERIKAN' });
+        else if (a == 'log') form('RIWAYAT_KOMUNIKASI', { contact_id: i, tanggal: today() });
+        else if (a == 'deal') { const o = [...DB.PENAWARAN].reverse().find(x => x.contact_id == i); form('PENJUALAN', { contact_id: i, tanggal_pembelian: today(), ...(o ? { offer_id: o.offer_id, unit_id: o.unit_id, jenis_pembelian: o.jenis_pembelian, leasing_id: o.leasing_id, otr: o.otr, diskon_subsidi: o.diskon_subsidi, setara: o.setara, dp_bayar: o.dp_bayar, angsuran: o.angsuran, tenor: o.tenor } : {}), status_transaksi: 'PROSES' }); }
+        else if (a == 'done') form(sh, { ...r, status: 'SELESAI', tanggal_selesai: today() });
+        else if (a == 'stnkok') { await save(sh, { ...r, status_stnk: 'SELESAI', customer_received: 'SUDAH', tanggal_diterima: today() }); route(); }
+        else if (a == 'send') location.hash = 'bc:' + i;
+        else if (a == 'bclog') { if (!DB.BROADCAST_LOG.some(l => l.broadcast_id == el.dataset.b && l.contact_id == i)) await save('BROADCAST_LOG', { broadcast_id: el.dataset.b, contact_id: i, dibuka_wa: 'YA', tanggal: today() }); setTimeout(route, 300); }
+        else if (a == 'backup') { const u = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = `crm-backup-${today()}.json`; l.click(); }
+      } catch (er) { toast(er.message); }
+    });
+
+    $('#mb').onclick = () => $('#nav').classList.toggle('open');
+    $('#fab').onclick = () => form(cur, cur == 'PENJUALAN' ? { tanggal_pembelian: today(), status_transaksi: 'PROSES' } : {});
+    window.onhashchange = route;
+
+    async function start() {
+      try {
+        DB = await api('all');
+      } catch (err) {
+        toast(err.message || 'Gagal memuat data');
+        DB = {};
+      }
+      Object.keys(S).forEach(n => DB[n] = DB[n] || []);
+      route();
+    }
+
+    start();
+  </script>
+</body>
+</html>
